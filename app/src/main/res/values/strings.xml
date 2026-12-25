@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ITACHI</string>
+    <string name="accessibility_service_description">ITACHI AI Agent: reads screen layout, shows floating cursor &amp; capsule, and performs tap, scroll, and drag gestures on your behalf.</string>
+</resources>
