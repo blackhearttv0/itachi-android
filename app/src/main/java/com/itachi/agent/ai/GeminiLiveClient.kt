@@ -41,6 +41,7 @@ class GeminiLiveClient {
     fun connect(
         apiKey: String,
         model: String,
+        voiceName: String,
         systemPrompt: String,
         tools: JSONArray,
         listener: GeminiLiveListener
@@ -58,6 +59,13 @@ class GeminiLiveClient {
                         put("generationConfig", JSONObject().apply {
                             put("responseModalities", JSONArray().put("AUDIO"))
                             put("mediaResolution", "MEDIA_RESOLUTION_HIGH")
+                            put("speechConfig", JSONObject().apply {
+                                put("voiceConfig", JSONObject().apply {
+                                    put("prebuiltVoiceConfig", JSONObject().apply {
+                                        put("voiceName", voiceName)
+                                    })
+                                })
+                            })
                         })
                         put("systemInstruction", JSONObject().apply {
                             put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))

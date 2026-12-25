@@ -96,6 +96,7 @@ class AgentOrchestrator(
         liveClient.connect(
             apiKey = apiKey,
             model = keystore.liveModel,
+            voiceName = keystore.liveVoice,
             systemPrompt = systemPrompt,
             tools = gemini.buildToolDeclarations(),
             listener = object : GeminiLiveListener {

@@ -76,6 +76,10 @@ class KeystoreManager(context: Context) {
             ?: "gemini-2.5-flash-native-audio-preview-12-2025"
         set(value) = prefs.edit().putString("gemini_live_model", value).apply()
 
+    var liveVoice: String
+        get() = prefs.getString("gemini_live_voice", "Aoede") ?: "Aoede"
+        set(value) = prefs.edit().putString("gemini_live_voice", value).apply()
+
     var voiceLanguage: String
         get() = prefs.getString("voice_lang", "auto") ?: "auto" // "auto", "bn-BD", "en-US"
         set(value) = prefs.edit().putString("voice_lang", value).apply()

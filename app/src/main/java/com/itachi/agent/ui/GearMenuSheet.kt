@@ -126,6 +126,40 @@ fun GearMenuSheet(
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("AI Voice (Live)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    var selectedVoice by remember { mutableStateOf(keystore.liveVoice) }
+                    val voices = listOf("Aoede", "Kore", "Puck", "Charon", "Fenrir", "Zephyr")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        voices.take(3).forEach { v ->
+                            FilterChip(
+                                selected = selectedVoice == v,
+                                onClick = {
+                                    selectedVoice = v
+                                    keystore.liveVoice = v
+                                },
+                                label = { Text(v, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        voices.drop(3).forEach { v ->
+                            FilterChip(
+                                selected = selectedVoice == v,
+                                onClick = {
+                                    selectedVoice = v
+                                    keystore.liveVoice = v
+                                },
+                                label = { Text(v, fontSize = 11.sp) }
+                            )
+                        }
+                    }
                 }
             }
 
