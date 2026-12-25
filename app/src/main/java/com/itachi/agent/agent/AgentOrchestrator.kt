@@ -4,16 +4,24 @@ import android.content.Context
 import android.content.Intent
 import com.itachi.agent.accessibility.ItachiAccessibilityService
 import com.itachi.agent.ai.GeminiClient
+import com.itachi.agent.ai.GeminiLiveClient
+import com.itachi.agent.ai.GeminiLiveListener
+import com.itachi.agent.ai.LiveToolCall
 import com.itachi.agent.security.KeystoreManager
 import com.itachi.agent.tools.FileAssistantTool
 import com.itachi.agent.tools.MemoryManager
 import com.itachi.agent.tools.WebResearchTool
+import com.itachi.agent.voice.LiveAudioManager
 import com.itachi.agent.voice.VoiceManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,6 +38,8 @@ class AgentOrchestrator(
     private val voice: VoiceManager
 ) {
     private val gemini = GeminiClient()
+    private val liveClient = GeminiLiveClient()
+    private val liveAudio = LiveAudioManager()
     private val webTool = WebResearchTool()
     private val fileTool = FileAssistantTool(context)
 
@@ -42,7 +52,11 @@ class AgentOrchestrator(
     private val _isRunning = MutableStateFlow(false)
     val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
 
+    private val _isLiveActive = MutableStateFlow(false)
+    val isLiveActive: StateFlow<Boolean> = _isLiveActive.asStateFlow()
+
     private var shouldStop = false
+    private var liveVideoJob: Job? = null
 
     fun stop() {
         shouldStop = true
@@ -53,6 +67,112 @@ class AgentOrchestrator(
 
     fun clearChat() {
         _messages.value = emptyList()
+    }
+
+    fun startLiveVoiceSession(scope: CoroutineScope) {
+        val apiKey = keystore.getApiKey()
+        if (apiKey.isNullOrBlank()) {
+            appendMessage(false, "Please set your Gemini API key in the Gear Menu (⚙) first.")
+            return
+        }
+        if (_isLiveActive.value) return
+
+        _isLiveActive.value = true
+        _status.value = "Live: Connecting..."
+
+        val memories = memory.getAll()
+        val memoryBlock = if (memories.isEmpty()) "None" else memories.joinToString("\n- ", prefix = "- ")
+        val systemPrompt = """
+            You are ITACHI, a real-time voice-to-voice Android AI Agent.
+            You understand both Bangla (বাংলা) and English seamlessly. Always reply in the user's spoken language.
+            You receive live screen frames and can control the Android device using tools:
+            tap, long_press, scroll, drag, type_text, press_back, press_home, open_app, web_research, read_file, write_file, save_memory, done.
+            Execute tool calls immediately when asked to perform actions on the phone, then briefly confirm what you did.
+            Authorized User Memory:
+            $memoryBlock
+        """.trimIndent()
+
+        liveAudio.startPlayback()
+        liveClient.connect(
+            apiKey = apiKey,
+            model = keystore.liveModel,
+            systemPrompt = systemPrompt,
+            tools = gemini.buildToolDeclarations(),
+            listener = object : GeminiLiveListener {
+                override fun onReady() {
+                    _status.value = "Live: Listening (বাংলা / English)"
+                    liveAudio.startCapture(scope) { pcmChunk ->
+                        liveClient.sendAudioChunk(pcmChunk)
+                    }
+                    liveVideoJob?.cancel()
+                    liveVideoJob = scope.launch {
+                        while (isActive && _isLiveActive.value) {
+                            val b64 = ItachiAccessibilityService.instance?.captureScreenBase64()
+                            if (!b64.isNullOrBlank()) {
+                                liveClient.sendVideoFrame(b64)
+                            }
+                            delay(1500)
+                        }
+                    }
+                }
+
+                override fun onInputTranscript(text: String) {
+                    appendMessage(true, text, "Live Voice")
+                }
+
+                override fun onOutputTranscript(text: String) {
+                    appendMessage(false, text, "Itachi Live")
+                }
+
+                override fun onAudioData(pcm24kBytes: ByteArray) {
+                    liveAudio.playPcm24k(pcm24kBytes)
+                }
+
+                override fun onToolCalls(calls: List<LiveToolCall>) {
+                    scope.launch {
+                        val svc = ItachiAccessibilityService.instance
+                        val responses = mutableListOf<Triple<String, String, String>>()
+                        for (call in calls) {
+                            _status.value = "Live Action: ${call.name}"
+                            val res = executeAction(call.name, call.args, svc)
+                            responses.add(Triple(call.id, call.name, res))
+                        }
+                        delay(500)
+                        val freshScreen = svc?.captureScreenBase64()
+                        liveClient.sendToolResponses(responses, freshScreen)
+                        _status.value = "Live: Listening"
+                    }
+                }
+
+                override fun onInterrupted() {
+                    liveAudio.flushPlayback()
+                }
+
+                override fun onTurnComplete() {
+                    _status.value = "Live: Listening"
+                }
+
+                override fun onError(message: String) {
+                    appendMessage(false, "Live Error: $message")
+                    stopLiveVoiceSession()
+                }
+
+                override fun onClosed() {
+                    stopLiveVoiceSession()
+                }
+            }
+        )
+    }
+
+    fun stopLiveVoiceSession() {
+        if (!_isLiveActive.value) return
+        _isLiveActive.value = false
+        liveVideoJob?.cancel()
+        liveVideoJob = null
+        liveAudio.stopAll()
+        liveClient.disconnect()
+        _status.value = "Ready"
+        ItachiAccessibilityService.instance?.hideCursor()
     }
 
     suspend fun runTask(userPrompt: String) {

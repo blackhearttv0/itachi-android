@@ -107,6 +107,25 @@ fun GearMenuSheet(
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("Live Voice Model (Hydrogen)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    var selectedLive by remember { mutableStateOf(keystore.liveModel) }
+                    val liveModels = listOf(
+                        "gemini-2.5-flash-native-audio-preview-12-2025" to "Hydrogen (2.5 Native Audio)",
+                        "gemini-2.0-flash-live-001" to "2.0 Flash Live"
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        liveModels.forEach { (id, label) ->
+                            FilterChip(
+                                selected = selectedLive == id,
+                                onClick = {
+                                    selectedLive = id
+                                    keystore.liveModel = id
+                                },
+                                label = { Text(label, fontSize = 11.sp) }
+                            )
+                        }
+                    }
                 }
             }
 

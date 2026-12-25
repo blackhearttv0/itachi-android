@@ -124,7 +124,7 @@ class GeminiClient {
         }
     }
 
-    private fun buildToolDeclarations(): JSONArray {
+    fun buildToolDeclarations(): JSONArray {
         return JSONArray().apply {
             put(fn("tap", "Tap at screen coordinates (x, y) in pixels.", mapOf(
                 "x" to "integer", "y" to "integer", "reason" to "string"

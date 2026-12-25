@@ -42,6 +42,7 @@ fun ItachiHomeScreen(
     val messages by orchestrator.messages.collectAsState()
     val status by orchestrator.status.collectAsState()
     val isRunning by orchestrator.isRunning.collectAsState()
+    val isLiveActive by orchestrator.isLiveActive.collectAsState()
     val scope = rememberCoroutineScope()
 
     var inputText by remember { mutableStateOf("") }
@@ -219,20 +220,16 @@ fun ItachiHomeScreen(
 
             IconButton(onClick = {
                 onRequestMicPermission()
-                isListening = true
-                voice.startListening(
-                    lang = keystore.voiceLanguage,
-                    onResult = { spoken ->
-                        isListening = false
-                        inputText = spoken
-                    },
-                    onError = { isListening = false }
-                )
+                if (isLiveActive) {
+                    orchestrator.stopLiveVoiceSession()
+                } else {
+                    orchestrator.startLiveVoiceSession(scope)
+                }
             }) {
                 Icon(
                     Icons.Default.Mic,
-                    contentDescription = "Voice",
-                    tint = if (isListening) ItachiCrimson else RoamiesCyan
+                    contentDescription = "Live Voice-to-Voice",
+                    tint = if (isLiveActive) ItachiCrimson else RoamiesCyan
                 )
             }
 
