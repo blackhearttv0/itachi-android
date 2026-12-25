@@ -8,15 +8,12 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,25 +27,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.itachi.agent.R
 import com.itachi.agent.agent.AgentOrchestrator
 import com.itachi.agent.security.KeystoreManager
 import com.itachi.agent.tools.MemoryManager
 import com.itachi.agent.ui.theme.*
 import com.itachi.agent.voice.VoiceManager
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+private data class BlobParticle(
+    val theta: Float,
+    val phi: Float,
+    val speed: Float,
+    val radiusFactor: Float,
+    val size: Float,
+    val colorIndex: Int
+)
 
 @Composable
 fun ItachiHomeScreen(
@@ -67,186 +69,158 @@ fun ItachiHomeScreen(
     var inputText by remember { mutableStateOf("") }
     var showGearMenu by remember { mutableStateOf(false) }
 
-    val timeStr = remember {
-        SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+    // 400 Particles for the Apple-style Intelligence Blob
+    val particles = remember {
+        val rng = Random(42)
+        List(400) {
+            BlobParticle(
+                theta = rng.nextFloat() * (2f * PI.toFloat()),
+                phi = rng.nextFloat() * PI.toFloat(),
+                speed = 0.4f + rng.nextFloat() * 0.9f,
+                radiusFactor = 0.55f + rng.nextFloat() * 0.45f,
+                size = 1.6f + rng.nextFloat() * 2.6f,
+                colorIndex = rng.nextInt(3)
+            )
+        }
     }
 
-    val coreColor by animateColorAsState(
-        targetValue = if (isLiveActive || isRunning) ItachiCrimson else RoamiesCyan,
-        label = "coreColor"
+    val infiniteTransition = rememberInfiniteTransition(label = "blobAnim")
+    val phase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (isLiveActive) 4500 else 9000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "phase"
     )
 
-    val infiniteTransition = rememberInfiniteTransition(label = "hudSpin")
-    val outerAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (isLiveActive) 4000 else 12000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "outerAngle"
+    val activeColor by animateColorAsState(
+        targetValue = if (isLiveActive || isRunning) Color(0xFFFF375F) else Color(0xFF5AC8FA),
+        label = "activeColor"
     )
-    val innerAngle by infiniteTransition.animateFloat(
-        initialValue = 360f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (isLiveActive) 3000 else 9000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "innerAngle"
-    )
+
+    val appleBg = Color(0xFF000000)
+    val appleCard = Color(0xFF1C1C1E)
+    val appleBorder = Color(0xFF2C2C2E)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(appleBg)
             .systemBarsPadding()
-            .padding(14.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Top HUD Header
+        // Apple-style Top Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(GlassSurface)
-                .border(1.dp, GlassBorder, RoundedCornerShape(20.dp))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .clip(RoundedCornerShape(24.dp))
+                .background(appleCard)
+                .border(0.5.dp, appleBorder, RoundedCornerShape(24.dp))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     modifier = Modifier
-                        .size(10.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
-                        .background(coreColor)
+                        .background(activeColor)
                 )
-                Column {
-                    Text(
-                        "ITACHI",
-                        fontFamily = OxaniumFont,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        color = TextPrimary
-                    )
-                    Text(status, fontFamily = AnekFont, fontSize = 11.sp, color = TextSecondary)
-                }
+                Text(
+                    "ITACHI",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
+                    color = Color.White
+                )
             }
-
             Text(
-                timeStr,
-                fontFamily = OxaniumFont,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                color = RoamiesCyan
+                status,
+                fontSize = 12.sp,
+                color = Color(0xFF8E8E93)
             )
-
-            IconButton(onClick = { showGearMenu = true }, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.Settings, contentDescription = "Gear Menu", tint = TextPrimary)
+            IconButton(onClick = { showGearMenu = true }, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.White)
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Center HUD Core (Tap to toggle Live Voice-to-Voice)
+        // 400-Particle Animated Blob
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(160.dp)
+                .size(210.dp)
                 .clickable {
                     onRequestMicPermission()
-                    if (isLiveActive) {
-                        orchestrator.stopLiveVoiceSession()
-                    } else {
-                        orchestrator.startLiveVoiceSession(scope)
-                    }
+                    if (isLiveActive) orchestrator.stopLiveVoiceSession()
+                    else orchestrator.startLiveVoiceSession(scope)
                 },
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.size(150.dp)) {
-                val strokeOuter = Stroke(width = 4f, cap = StrokeCap.Round)
-                val strokeInner = Stroke(width = 3f, cap = StrokeCap.Round)
-                rotate(outerAngle) {
-                    drawArc(
-                        color = coreColor.copy(alpha = 0.8f),
-                        startAngle = 0f,
-                        sweepAngle = 110f,
-                        useCenter = false,
-                        style = strokeOuter
-                    )
-                    drawArc(
-                        color = coreColor.copy(alpha = 0.8f),
-                        startAngle = 180f,
-                        sweepAngle = 110f,
-                        useCenter = false,
-                        style = strokeOuter
-                    )
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val baseR = size.minDimension * if (isLiveActive || isRunning) 0.40f else 0.34f
+
+                val palette = if (isLiveActive || isRunning) {
+                    listOf(Color(0xFFFF375F), Color(0xFFBF5AF2), Color(0xFF5AC8FA))
+                } else {
+                    listOf(Color(0xFF5AC8FA), Color(0xFF0A84FF), Color(0xFFBF5AF2))
                 }
-                rotate(innerAngle) {
-                    drawArc(
-                        color = RoamiesCyan.copy(alpha = 0.5f),
-                        startAngle = 45f,
-                        sweepAngle = 90f,
-                        useCenter = false,
-                        topLeft = Offset(18f, 18f),
-                        size = size.copy(width = size.width - 36f, height = size.height - 36f),
-                        style = strokeInner
-                    )
-                    drawArc(
-                        color = ItachiCrimson.copy(alpha = 0.6f),
-                        startAngle = 225f,
-                        sweepAngle = 90f,
-                        useCenter = false,
-                        topLeft = Offset(18f, 18f),
-                        size = size.copy(width = size.width - 36f, height = size.height - 36f),
-                        style = strokeInner
+
+                for (p in particles) {
+                    val t = p.theta + phase * p.speed
+                    val ph = p.phi + sin(phase + p.theta) * 0.35f
+                    val r = baseR * p.radiusFactor * (1f + 0.08f * sin(phase * 2f + p.phi))
+                    val x = cx + r * sin(ph) * cos(t)
+                    val y = cy + r * cos(ph)
+                    val alpha = (0.45f + 0.55f * ((sin(ph) * sin(t) + 1f) / 2f)).coerceIn(0.2f, 1f)
+                    drawCircle(
+                        color = palette[p.colorIndex].copy(alpha = alpha),
+                        radius = p.size,
+                        center = Offset(x, y)
                     )
                 }
             }
-
-            Image(
-                painter = painterResource(id = R.drawable.ic_itachi_logo),
-                contentDescription = "ITACHI Core",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(86.dp)
-                    .clip(CircleShape)
-                    .border(2.dp, coreColor, CircleShape)
-            )
         }
 
-        // Quick HUD Dock
-        Row(
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Mic Button directly below the 400-particle blob
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val quickPrompts = listOf(
-                "Screen Help" to "What is on my screen right now? Explain briefly.",
-                "Web Research" to "Search the web for the latest Android AI news.",
-                "File Assist" to "Create a note named 'todo.txt' in my workspace.",
-                "বাংলা" to "আমার স্ক্রিনে কী আছে বাংলায় বলো।"
-            )
-            quickPrompts.forEach { (label, prompt) ->
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(GlassSurface)
-                        .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
-                        .clickable {
-                            if (!isRunning) scope.launch { orchestrator.runTask(prompt) }
+                .size(62.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        colors = if (isLiveActive) {
+                            listOf(Color(0xFFFF375F), Color(0xFFFF453A))
+                        } else {
+                            listOf(Color(0xFF0A84FF), Color(0xFF5AC8FA))
                         }
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                ) {
-                    Text(label, fontFamily = AnekFont, fontSize = 12.sp, color = TextPrimary)
-                }
-            }
+                    )
+                )
+                .clickable {
+                    onRequestMicPermission()
+                    if (isLiveActive) orchestrator.stopLiveVoiceSession()
+                    else orchestrator.startLiveVoiceSession(scope)
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isLiveActive) Icons.Default.Stop else Icons.Default.Mic,
+                contentDescription = "Voice-to-Voice Mic",
+                tint = Color.White,
+                modifier = Modifier.size(28.dp)
+            )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Chat / Activity Feed
+        // Chat Feed
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -258,14 +232,13 @@ fun ItachiHomeScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 16.dp),
+                            .padding(top = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            "Tap the ITACHI Core or Mic for Live Voice-to-Voice (বাংলা / English)",
-                            fontFamily = AnekFont,
-                            fontSize = 12.sp,
-                            color = TextSecondary
+                            "Tap the Mic for Live Voice-to-Voice or type below",
+                            fontSize = 13.sp,
+                            color = Color(0xFF8E8E93)
                         )
                     }
                 }
@@ -277,21 +250,21 @@ fun ItachiHomeScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .widthIn(max = 300.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (msg.isUser) RoamiesCyan.copy(alpha = 0.14f) else GlassSurface)
+                            .widthIn(max = 290.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (msg.isUser) Color(0xFF0A84FF) else appleCard)
                             .border(
-                                1.dp,
-                                if (msg.isUser) RoamiesCyan.copy(alpha = 0.45f) else GlassBorder,
-                                RoundedCornerShape(14.dp)
+                                0.5.dp,
+                                if (msg.isUser) Color.Transparent else appleBorder,
+                                RoundedCornerShape(18.dp)
                             )
-                            .padding(11.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Column {
-                            Text(msg.text, fontFamily = AnekFont, fontSize = 14.sp, color = TextPrimary)
+                            Text(msg.text, fontSize = 14.sp, color = Color.White)
                             if (msg.stepInfo != null) {
                                 Spacer(modifier = Modifier.height(3.dp))
-                                Text(msg.stepInfo, fontFamily = OxaniumFont, fontSize = 10.sp, color = RoamiesCyan)
+                                Text(msg.stepInfo, fontSize = 10.sp, color = Color(0xFF5AC8FA))
                             }
                         }
                     }
@@ -301,14 +274,14 @@ fun ItachiHomeScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Bottom Input Bar
+        // Apple-style Chat Typing Bar at the bottom
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(GlassSurface)
-                .border(1.dp, GlassBorder, RoundedCornerShape(22.dp))
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .clip(RoundedCornerShape(26.dp))
+                .background(appleCard)
+                .border(0.5.dp, appleBorder, RoundedCornerShape(26.dp))
+                .padding(horizontal = 14.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextField(
@@ -316,9 +289,8 @@ fun ItachiHomeScreen(
                 onValueChange = { inputText = it },
                 placeholder = {
                     Text(
-                        "Ask Itachi (বাংলা / English)...",
-                        fontFamily = AnekFont,
-                        color = TextSecondary,
+                        "Message ITACHI (বাংলা / English)...",
+                        color = Color(0xFF8E8E93),
                         fontSize = 14.sp
                     )
                 },
@@ -327,27 +299,12 @@ fun ItachiHomeScreen(
                     unfocusedContainerColor = Color.Transparent,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
                 ),
                 modifier = Modifier.weight(1f),
                 maxLines = 3
             )
-
-            IconButton(onClick = {
-                onRequestMicPermission()
-                if (isLiveActive) {
-                    orchestrator.stopLiveVoiceSession()
-                } else {
-                    orchestrator.startLiveVoiceSession(scope)
-                }
-            }) {
-                Icon(
-                    Icons.Default.Mic,
-                    contentDescription = "Live Voice-to-Voice",
-                    tint = if (isLiveActive) ItachiCrimson else RoamiesCyan
-                )
-            }
 
             IconButton(onClick = {
                 if (isRunning) {
@@ -361,7 +318,7 @@ fun ItachiHomeScreen(
                 Icon(
                     if (isRunning) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
                     contentDescription = if (isRunning) "Stop" else "Send",
-                    tint = if (isRunning) ItachiCrimson else RoamiesCyan
+                    tint = if (isRunning) Color(0xFFFF375F) else Color(0xFF0A84FF)
                 )
             }
         }
